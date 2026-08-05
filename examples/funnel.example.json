@@ -1,0 +1,24 @@
+{
+  "name": "Funil de Vendas - Novos Clientes",
+  "stages": [
+    { "name": "Novo lead", "color": "#99ccff" },
+    { "name": "Contato realizado", "color": "#ffff99" },
+    { "name": "Proposta enviada", "color": "#ffcc66" },
+    { "name": "Negociação", "color": "#ff9966" }
+  ],
+  "fields": [
+    {
+      "name": "Origem do lead",
+      "type": "select",
+      "entity": "leads",
+      "required": true,
+      "options": ["Site", "Indicação", "Anúncio pago", "Evento"]
+    },
+    {
+      "name": "Orçamento estimado",
+      "type": "numeric",
+      "entity": "leads",
+      "required": false
+    }
+  ]
+}

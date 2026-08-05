@@ -1,0 +1,28 @@
+{
+  "name": "kommo-integration-mcp",
+  "version": "0.1.0",
+  "description": "MCP server that turns a validated funnel definition (pipeline, stages, custom fields) into a real funnel inside Kommo CRM.",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "kommo-integration-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.13.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
