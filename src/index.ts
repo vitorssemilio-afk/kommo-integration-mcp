@@ -1,30 +1,25 @@
 #!/usr/bin/env node
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { KommoClient } from "./kommo/client.js";
+import { ClientRegistry } from "./kommo/clients.js";
+import { KommoClientFactory } from "./kommo/factory.js";
 import { registerTools } from "./tools/register.js";
 
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    console.error(`Variável de ambiente ausente: ${name}`);
-    process.exit(1);
-  }
-  return value;
-}
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 async function main() {
-  const subdomain = requireEnv("KOMMO_SUBDOMAIN");
-  const accessToken = requireEnv("KOMMO_ACCESS_TOKEN");
-
-  const client = new KommoClient({ subdomain, accessToken });
+  const clientsFile = process.env.KOMMO_CLIENTS_FILE ?? path.join(projectRoot, "clients.json");
+  const registry = new ClientRegistry(clientsFile);
+  const factory = new KommoClientFactory(registry);
 
   const server = new McpServer({
     name: "kommo-integration-mcp",
     version: "0.1.0",
   });
 
-  registerTools(server, client);
+  registerTools(server, registry, factory);
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

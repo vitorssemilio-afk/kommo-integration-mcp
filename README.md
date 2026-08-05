@@ -5,21 +5,30 @@ funil) e o **Kommo CRM**: você valida o funil gerado e, com aprovação
 explícita, uma IA cria o pipeline, as etapas e os campos personalizados
 diretamente no Kommo — sem trabalho manual na interface do CRM.
 
+Suporta **múltiplos clientes/contas Kommo** num único servidor: cada chamada
+informa qual cliente usar, então basta cadastrar credenciais uma vez em
+`clients.json` — sem reiniciar nada ao adicionar um cliente novo.
+
 ## Fluxo
 
 1. O Mapeador de Funil gera um JSON no formato descrito abaixo.
 2. Você (ou a IA, via `validate_funnel`/`preview_funnel`) revisa etapas e campos.
-3. Com o JSON aprovado, `create_funnel` (com `confirm: true`) cria tudo no Kommo.
+3. A IA confirma qual cliente é (via `list_clients`).
+4. Com o JSON aprovado, `create_funnel` (com `confirm: true`) cria tudo no Kommo daquele cliente.
 
 ## Ferramentas MCP expostas
 
 | Ferramenta | O que faz | Grava no Kommo? |
 |---|---|---|
+| `list_clients` | Lista os clientes cadastrados em `clients.json` (chave, nome, subdomínio) | Não |
 | `validate_funnel` | Valida o JSON do funil contra o schema, retorna erros/avisos | Não |
 | `preview_funnel` | Gera um resumo legível do que será criado | Não |
-| `list_pipelines` | Lista funis já existentes na conta (evita duplicar) | Não |
-| `list_custom_fields` | Lista campos personalizados já existentes por entidade | Não |
-| `create_funnel` | Cria o pipeline + etapas + campos personalizados. Exige `confirm: true` | **Sim** |
+| `list_pipelines` | Lista funis já existentes na conta de um cliente (evita duplicar) | Não |
+| `list_custom_fields` | Lista campos personalizados já existentes por entidade de um cliente | Não |
+| `create_funnel` | Cria o pipeline + etapas + campos personalizados para um cliente. Exige `confirm: true` | **Sim** |
+
+`list_pipelines`, `list_custom_fields` e `create_funnel` recebem um parâmetro
+`client` com a chave cadastrada em `clients.json` (ex: `"cliente-a"`).
 
 ## Formato do funil (contrato de entrada)
 
@@ -57,27 +66,48 @@ Notas:
 
 ## Setup
 
-### 1. Gerar o token do Kommo
-
-No Kommo: **Configurações → Integrações → sua integração → "Token de longa
-duração"**. Copie o subdomínio da conta (ex: `minhaempresa.kommo.com` →
-subdomínio `minhaempresa`).
-
-### 2. Instalar e buildar
+### 1. Instalar e buildar
 
 ```bash
 npm install
 npm run build
 ```
 
-### 3. Configurar variáveis de ambiente
+### 2. Cadastrar os clientes
+
+Copie o exemplo e preencha um bloco por cliente:
 
 ```bash
-cp .env.example .env
-# edite .env com KOMMO_SUBDOMAIN e KOMMO_ACCESS_TOKEN
+cp clients.example.json clients.json
 ```
 
-### 4. Registrar o servidor MCP no Claude
+```jsonc
+// clients.json
+{
+  "cliente-a": {
+    "label": "Cliente A Ltda",
+    "subdomain": "clientea",       // clientea.kommo.com
+    "accessToken": "token-de-longa-duracao-do-cliente-a"
+  },
+  "cliente-b": {
+    "label": "Cliente B S.A.",
+    "subdomain": "clienteb",
+    "accessToken": "token-de-longa-duracao-do-cliente-b"
+  }
+}
+```
+
+O token de longa duração de cada conta é gerado em: **Kommo → Configurações →
+Integrações → sua integração → "Token de longa duração"**.
+
+Para adicionar um cliente novo depois, só edite `clients.json` e chame
+`list_clients` de novo — não precisa reiniciar o servidor nem o Claude
+Desktop.
+
+`clients.json` já está no `.gitignore`: nunca commite esse arquivo, ele
+concentra os tokens de todos os clientes.
+
+### 3. Registrar o servidor MCP no Claude
 
 No `claude_desktop_config.json` (ou config equivalente do Claude Code):
 
@@ -86,19 +116,33 @@ No `claude_desktop_config.json` (ou config equivalente do Claude Code):
   "mcpServers": {
     "kommo-integration": {
       "command": "node",
+      "args": ["/caminho/absoluto/para/kommo-integration-mcp/dist/index.js"]
+    }
+  }
+}
+```
+
+Por padrão o servidor procura `clients.json` na raiz do projeto. Para usar
+outro caminho (ex: um cofre de segredos fora do repositório), defina
+`KOMMO_CLIENTS_FILE`:
+
+```json
+{
+  "mcpServers": {
+    "kommo-integration": {
+      "command": "node",
       "args": ["/caminho/absoluto/para/kommo-integration-mcp/dist/index.js"],
       "env": {
-        "KOMMO_SUBDOMAIN": "minhaempresa",
-        "KOMMO_ACCESS_TOKEN": "seu-token-aqui"
+        "KOMMO_CLIENTS_FILE": "/caminho/seguro/clients.json"
       }
     }
   }
 }
 ```
 
-Reinicie o Claude Desktop/Code. As ferramentas `validate_funnel`,
-`preview_funnel`, `list_pipelines`, `list_custom_fields` e `create_funnel`
-ficam disponíveis na conversa.
+Reinicie o Claude Desktop/Code. As ferramentas `list_clients`,
+`validate_funnel`, `preview_funnel`, `list_pipelines`, `list_custom_fields` e
+`create_funnel` ficam disponíveis na conversa.
 
 ## Desenvolvimento
 
@@ -112,6 +156,7 @@ npm run build         # compila para dist/
 
 - `create_funnel` só executa se o parâmetro `confirm` vier `true` — trate isso
   como o "sim, pode criar" do humano que validou o funil.
-- O token de longa duração dá acesso total à conta Kommo conforme as
-  permissões da integração; trate `.env` como segredo (já está no
-  `.gitignore`).
+- Cada token de longa duração dá acesso total à respectiva conta Kommo
+  conforme as permissões da integração. `clients.json` concentra os tokens de
+  todos os clientes — trate como segredo (já está no `.gitignore`; considere
+  restringir permissões do arquivo, ex: `chmod 600 clients.json`).

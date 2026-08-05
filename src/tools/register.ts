@@ -1,7 +1,17 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { KommoClient, createFunnelInKommo } from "../kommo/client.js";
+import { createFunnelInKommo } from "../kommo/client.js";
+import type { ClientRegistry } from "../kommo/clients.js";
+import type { KommoClientFactory } from "../kommo/factory.js";
 import { FunnelDefinitionSchema, validateFunnelDefinition } from "../schema/funnel.js";
+
+const clientParamShape = {
+  client: z
+    .string()
+    .describe(
+      "Chave do cliente cadastrado em clients.json (ex: \"cliente-a\"). Use list_clients para ver as opções.",
+    ),
+};
 
 const funnelInputShape = {
   funnel: z
@@ -32,7 +42,16 @@ function formatPreview(funnel: ReturnType<typeof validateFunnelDefinition>["data
   return lines.join("\n");
 }
 
-export function registerTools(server: McpServer, client: KommoClient) {
+export function registerTools(server: McpServer, registry: ClientRegistry, factory: KommoClientFactory) {
+  server.tool(
+    "list_clients",
+    "Lista os clientes cadastrados em clients.json (chave, nome e subdomínio Kommo), sem expor tokens. Use antes de list_pipelines/list_custom_fields/create_funnel para saber qual valor passar em \"client\".",
+    {},
+    async () => {
+      return { content: [{ type: "text", text: JSON.stringify(registry.list(), null, 2) }] };
+    },
+  );
+
   server.tool(
     "validate_funnel",
     "Valida a definição de um funil (nome, etapas, campos) contra o schema esperado pelo Kommo, sem criar nada no CRM. Use antes de create_funnel para revisar erros e avisos.",
@@ -76,9 +95,10 @@ export function registerTools(server: McpServer, client: KommoClient) {
 
   server.tool(
     "list_pipelines",
-    "Lista os funis (pipelines) já existentes na conta Kommo, para evitar duplicar um funil que já existe.",
-    {},
-    async () => {
+    "Lista os funis (pipelines) já existentes na conta Kommo de um cliente, para evitar duplicar um funil que já existe.",
+    clientParamShape,
+    async ({ client: clientKey }) => {
+      const client = factory.forClient(clientKey);
       const pipelines = await client.listPipelines();
       return {
         content: [
@@ -101,9 +121,13 @@ export function registerTools(server: McpServer, client: KommoClient) {
 
   server.tool(
     "list_custom_fields",
-    "Lista os campos personalizados já existentes em uma entidade do Kommo (leads, contacts, companies, customers), para evitar recriar campos duplicados.",
-    { entity: z.enum(["leads", "contacts", "companies", "customers"]).default("leads") },
-    async ({ entity }) => {
+    "Lista os campos personalizados já existentes em uma entidade do Kommo (leads, contacts, companies, customers) de um cliente, para evitar recriar campos duplicados.",
+    {
+      ...clientParamShape,
+      entity: z.enum(["leads", "contacts", "companies", "customers"]).default("leads"),
+    },
+    async ({ client: clientKey, entity }) => {
+      const client = factory.forClient(clientKey);
       const fields = await client.listCustomFields(entity);
       return {
         content: [
@@ -122,16 +146,18 @@ export function registerTools(server: McpServer, client: KommoClient) {
 
   server.tool(
     "create_funnel",
-    "Cria de fato o funil no Kommo: o pipeline, suas etapas intermediárias e os campos personalizados associados. " +
-      "SÓ deve ser chamada depois que um humano validou e aprovou a definição (via validate_funnel/preview_funnel). " +
+    "Cria de fato o funil no Kommo de um cliente específico: o pipeline, suas etapas intermediárias e os campos personalizados associados. " +
+      "SÓ deve ser chamada depois que um humano validou e aprovou a definição (via validate_funnel/preview_funnel), " +
+      "e depois de confirmar com list_clients qual é o cliente correto. " +
       "Exige confirm=true como confirmação explícita, pois é uma operação que grava dados reais no CRM.",
     {
+      ...clientParamShape,
       ...funnelInputShape,
       confirm: z
         .boolean()
         .describe("Deve ser true para confirmar que o funil foi revisado e aprovado por um humano."),
     },
-    async ({ funnel, confirm }) => {
+    async ({ client: clientKey, funnel, confirm }) => {
       if (!confirm) {
         return {
           content: [
@@ -160,6 +186,7 @@ export function registerTools(server: McpServer, client: KommoClient) {
       }
 
       try {
+        const client = factory.forClient(clientKey);
         const result = await createFunnelInKommo(client, parsed.data);
         return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
       } catch (err) {

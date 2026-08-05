@@ -1,0 +1,12 @@
+{
+  "cliente-a": {
+    "label": "Cliente A Ltda",
+    "subdomain": "clientea",
+    "accessToken": "TOKEN_DE_LONGA_DURACAO_DO_CLIENTE_A"
+  },
+  "cliente-b": {
+    "label": "Cliente B S.A.",
+    "subdomain": "clienteb",
+    "accessToken": "TOKEN_DE_LONGA_DURACAO_DO_CLIENTE_B"
+  }
+}
